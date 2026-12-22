@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Explorador de Escalas y Armonización</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <!-- Barra superior de selectores -->
+    <section class="card">
+      <div class="top-bar">
+        <div class="brand">
+          <h1>Explorador de Escalas y Armonización</h1>
+          <p>Visualiza notas, armonización y digitaciones en guitarra o piano.</p>
+        </div>
+
+        <div class="controls">
+          <div class="control-group">
+            <label for="instrument-select">Instrumento</label>
+            <select id="instrument-select">
+              <option value="guitar">Guitarra</option>
+              <option value="piano">Piano</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label for="tonic-select">Tónica</label>
+            <select id="tonic-select"></select>
+          </div>
+          <div class="control-group">
+            <label for="scale-select">Escala</label>
+            <select id="scale-select">
+              <option value="harmonic_minor">Menor Armónica</option>
+              <option value="major">Mayor (Jónico)</option>
+              <option value="natural_minor">Menor (Eólico)</option>
+              <option value="melodic_minor">Menor Melódica</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Notas de la escala en una sola línea con distancias pequeñas -->
+      <div class="scale-strip" id="scale-notes-strip"></div>
+    </section>
+
+    <!-- Tablas de armonización -->
+    <section class="tables-grid">
+      <div class="table-wrap">
+        <table class="harm-table">
+          <thead>
+            <tr class="title-row">
+              <th colspan="7">Armonización tríadas</th>
+            </tr>
+            <tr class="degree-row" id="triads-degrees"></tr>
+          </thead>
+          <tbody>
+            <tr id="triads-chords"></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-wrap">
+        <table class="harm-table">
+          <thead>
+            <tr class="title-row">
+              <th colspan="7">Armonización cuatríadas</th>
+            </tr>
+            <tr class="degree-row" id="sevenths-degrees"></tr>
+          </thead>
+          <tbody>
+            <tr id="sevenths-chords"></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Visualizador de instrumento (Guitarra / Piano) -->
+    <section class="card">
+      <div class="board-header">
+        <h2 id="board-title">Mástil de guitarra</h2>
+        <div class="board-tools">
+          <div class="segmented" role="group" aria-label="Mostrar notas o intervalos">
+            <button type="button" class="seg-btn active" id="view-notes-btn">Notas</button>
+            <button type="button" class="seg-btn" id="view-intervals-btn">Intervalos</button>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><span class="dot tonic"></span> Tónica</span>
+            <span class="legend-item"><span class="dot scale"></span> Nota de la escala</span>
+            <span class="legend-item"><span class="dot chord"></span> Acorde activo</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Selector de cajas/posiciones (solo guitarra) -->
+      <div class="box-bar" id="box-bar">
+        <span class="box-bar-label">Cajas:</span>
+        <div id="box-buttons" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+      </div>
+
+      <div class="board-scroll">
+        <svg id="fretboard-svg" viewBox="0 0 920 230" aria-label="Mástil de guitarra"></svg>
+        <svg id="piano-svg" class="hidden" viewBox="0 0 700 170" aria-label="Teclado de piano"></svg>
+      </div>
+    </section>
+
+    <!-- Único panel de digitación de acorde -->
+    <section class="card chord-panel hidden" id="chord-panel">
+      <div class="chord-panel-grid">
+        <div class="diagram-box">
+          <svg id="chord-diagram-svg" viewBox="0 0 210 215" width="210" height="215" aria-label="Diagrama de acorde de guitarra"></svg>
+          <svg id="piano-chord-svg" class="hidden" viewBox="0 0 260 120" width="260" height="120" aria-label="Diagrama de acorde de piano"></svg>
+        </div>
+
+        <div class="chord-info">
+          <span class="degree-badge" id="chord-degree-badge">Grado I · Tríada</span>
+          <div class="chord-name" id="chord-name-display">A-</div>
+
+          <div class="chord-meta">
+            <span>Fórmula: <strong id="chord-formula-display">1 - b3 - 5</strong></span>
+            <span>Notas:
+              <span class="chord-notes-row" id="chord-notes-display"></span>
+            </span>
+          </div>
+
+          <div class="voicing-nav">
+            <div class="voicing-status" id="voicing-status">Posición 1 de 1</div>
+            <div class="voicing-controls">
+              <button type="button" class="nav-btn" id="prev-voicing-btn">← Anterior</button>
+              <div class="voicing-dots" id="voicing-dots" role="tablist" aria-label="Posiciones del acorde"></div>
+              <button type="button" class="nav-btn" id="next-voicing-btn">Siguiente →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="music-theory.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
