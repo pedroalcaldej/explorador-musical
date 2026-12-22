@@ -53,17 +53,17 @@ const SCALES = {
 };
 
 const CHORD_TYPES = {
-  maj: { suffix: "", intervals: [0, 4, 7], formula: "1 - 3 - 5" },
-  min: { suffix: "-", intervals: [0, 3, 7], formula: "1 - b3 - 5" },
-  dim: { suffix: "°", intervals: [0, 3, 6], formula: "1 - b3 - b5" },
-  aug: { suffix: "+", intervals: [0, 4, 8], formula: "1 - 3 - #5" },
-  maj7: { suffix: "maj7", intervals: [0, 4, 7, 11], formula: "1 - 3 - 5 - 7" },
-  m7: { suffix: "-7", intervals: [0, 3, 7, 10], formula: "1 - b3 - 5 - b7" },
-  "7": { suffix: "7", intervals: [0, 4, 7, 10], formula: "1 - 3 - 5 - b7" },
-  m7b5: { suffix: "-7b5", intervals: [0, 3, 6, 10], formula: "1 - b3 - b5 - b7" },
-  mMaj7: { suffix: "-maj7", intervals: [0, 3, 7, 11], formula: "1 - b3 - 5 - 7" },
-  "maj7#5": { suffix: "maj7#5", intervals: [0, 4, 8, 11], formula: "1 - 3 - #5 - 7" },
-  dim7: { suffix: "°7", intervals: [0, 3, 6, 9], formula: "1 - b3 - b5 - bb7" }
+  maj: { suffix: "", qualityName: "mayor", intervals: [0, 4, 7], formula: "1 - 3 - 5" },
+  min: { suffix: "-", qualityName: "menor", intervals: [0, 3, 7], formula: "1 - b3 - 5" },
+  dim: { suffix: "°", qualityName: "disminuido", intervals: [0, 3, 6], formula: "1 - b3 - b5" },
+  aug: { suffix: "+", qualityName: "aumentado", intervals: [0, 4, 8], formula: "1 - 3 - #5" },
+  maj7: { suffix: "Δ", qualityName: "séptima mayor", intervals: [0, 4, 7, 11], formula: "1 - 3 - 5 - 7" },
+  m7: { suffix: "-7", qualityName: "menor séptima", intervals: [0, 3, 7, 10], formula: "1 - b3 - 5 - b7" },
+  "7": { suffix: "7", qualityName: "séptima de dominante", intervals: [0, 4, 7, 10], formula: "1 - 3 - 5 - b7" },
+  m7b5: { suffix: "ø7", qualityName: "semidisminuido", intervals: [0, 3, 6, 10], formula: "1 - b3 - b5 - b7" },
+  mMaj7: { suffix: "-Δ", qualityName: "menor con séptima mayor", intervals: [0, 3, 7, 11], formula: "1 - b3 - 5 - 7" },
+  "maj7#5": { suffix: "Δ+", qualityName: "aumentado con séptima mayor", intervals: [0, 4, 8, 11], formula: "1 - 3 - #5 - 7" },
+  dim7: { suffix: "°7", qualityName: "disminuido con séptima disminuida", intervals: [0, 3, 6, 9], formula: "1 - b3 - b5 - 7°" }
 };
 
 // Cantidad de grados consecutivos por cuerda, de la 6.ª a la 1.ª.
@@ -133,6 +133,22 @@ function getScaleNoteSpellings(tonic, scaleKey) {
 function formatNoteName(spelling, pitchClass) {
   const soundingName = NOTES[pitchClass];
   return spelling === soundingName ? spelling : `${spelling} (${soundingName})`;
+}
+
+function getSpanishNoteName(spelling) {
+  const noteNames = { C: "Do", D: "Re", E: "Mi", F: "Fa", G: "Sol", A: "La", B: "Si" };
+  const noteName = noteNames[spelling[0]];
+  const accidental = spelling.slice(1);
+  const accidentalNames = {
+    "#": "sostenido",
+    "##": "doble sostenido",
+    b: "bemol",
+    bb: "doble bemol"
+  };
+  const accidentalName =
+    accidentalNames[accidental] ||
+    [...accidental].map((sign) => (sign === "#" ? "sostenido" : "bemol")).join(" ");
+  return [noteName, accidentalName].filter(Boolean).join(" ");
 }
 
 function getScaleBoxes(tonic, scaleKey) {
@@ -218,12 +234,90 @@ function getChordInfo(tonic, scaleKey, selectedChord) {
     rootName,
     typeKey,
     name: rootName + typeInfo.suffix,
+    nameInWords: `${getSpanishNoteName(rootName)} ${typeInfo.qualityName}`,
     degree: scale.degrees[idx],
     groupLabel: selectedChord.group === "triads" ? "Tríada" : "Cuatríada",
     formula: typeInfo.formula,
+    intervalLabels: typeInfo.formula.split(" - "),
     notes: chordNotes,
     noteSpellings
   };
+}
+
+function getSeventhChordSuffix(intervals) {
+  const third = intervals[1];
+  const fifth = intervals[2] % 12;
+  const seventh = intervals[3] % 12;
+
+  if (third === 3 && fifth === 6 && seventh === 9) return "°7";
+  if (third === 3 && fifth === 6) return "ø7";
+  if (third === 3 && seventh === 11) return "-maj7";
+  if (third === 3) return "-7";
+  if (fifth === 8 && seventh === 11) return "maj7#5";
+  if (seventh === 11) return "maj7";
+  return "7";
+}
+
+function getJazzSeventhSuffix(suffix) {
+  return {
+    "maj7": "Δ",
+    "-maj7": "-Δ",
+    "maj7#5": "Δ+"
+  }[suffix] || suffix;
+}
+
+function getDiatonicExtensionChords(tonic, scaleKey, extension) {
+  const extensionIndex = { 9: 4, 11: 5, 13: 6 }[extension];
+  if (extensionIndex === undefined) {
+    throw new Error(`Extensión de acorde no compatible: ${extension}`);
+  }
+
+  const scale = SCALES[scaleKey];
+  const spellings = getScaleNoteSpellings(tonic, scaleKey);
+  const extensionNumbers = [9, 11, 13];
+  const naturalExtensionIntervals = [14, 17, 21];
+
+  return scale.degrees.map((degree, degreeIndex) => {
+    const rootInterval = scale.intervals[degreeIndex];
+    const intervals = Array.from({ length: extensionIndex + 1 }, (_, toneIndex) => {
+      const scaleDegree = degreeIndex + toneIndex * 2;
+      const scaleIndex = scaleDegree % scale.intervals.length;
+      const octave = Math.floor(scaleDegree / scale.intervals.length);
+      return scale.intervals[scaleIndex] + octave * 12 - rootInterval;
+    });
+    const seventhSuffix = getSeventhChordSuffix(intervals);
+    const naturalSuffix = {
+      "°7": `°${extension}`,
+      "ø7": `ø${extension}`,
+      "-7": `-${extension}`,
+      "-maj7": `-Δ${extension}`,
+      "7": String(extension),
+      "maj7": `Δ${extension}`,
+      "maj7#5": `Δ${extension}+`
+    }[seventhSuffix];
+
+    const alterations = intervals.slice(4).map((interval, index) => ({
+      number: extensionNumbers[index],
+      amount: interval - naturalExtensionIntervals[index]
+    }));
+    const requestedAlteration = alterations.find(({ number }) => number === extension);
+    const baseSuffix =
+      requestedAlteration.amount === 0
+        ? naturalSuffix
+        : getJazzSeventhSuffix(seventhSuffix);
+    const alteredSuffix = alterations
+      .filter(({ amount }) => amount !== 0)
+      .map(({ number, amount }) =>
+        `${amount < 0 ? "b".repeat(-amount) : "#".repeat(amount)}${number}`
+      )
+      .join("");
+
+    return {
+      degree,
+      isMinor: intervals[1] === 3,
+      symbol: spellings[degreeIndex] + baseSuffix + alteredSuffix
+    };
+  });
 }
 
 // Generar voicings de guitarra a lo largo del mástil (0..12)
@@ -344,6 +438,7 @@ root.MusicTheory = Object.freeze({
   formatNoteName,
   getScaleBoxes,
   getChordInfo,
+  getDiatonicExtensionChords,
   generateGuitarVoicings,
   generatePianoVoicings
 });

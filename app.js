@@ -3,6 +3,7 @@ const state = {
   tonic: 9, // A por defecto
   scaleKey: "harmonic_minor",
   displayMode: "notes",
+  chordDisplayMode: "notes",
   selectedBox: null,
   selectedChord: null,
   voicings: [],
@@ -13,13 +14,26 @@ const instrumentSelect = document.getElementById("instrument-select");
 const tonicSelect = document.getElementById("tonic-select");
 const scaleSelect = document.getElementById("scale-select");
 const scaleNotesStrip = document.getElementById("scale-notes-strip");
-const triadsDegrees = document.getElementById("triads-degrees");
-const triadsChords = document.getElementById("triads-chords");
-const seventhsDegrees = document.getElementById("sevenths-degrees");
-const seventhsChords = document.getElementById("sevenths-chords");
+const harmonizationHead = document.getElementById("harmonization-head");
+const harmonizationRows = document.getElementById("harmonization-rows");
+const intervalInfoToggle = document.getElementById("interval-info-toggle");
+const intervalInfoPanel = document.getElementById("interval-info-panel");
 const boardTitle = document.getElementById("board-title");
 const viewNotesBtn = document.getElementById("view-notes-btn");
 const viewIntervalsBtn = document.getElementById("view-intervals-btn");
+const explorerTab = document.getElementById("explorer-tab");
+const tunerTab = document.getElementById("tuner-tab");
+const explorerView = document.getElementById("explorer-view");
+const tunerView = document.getElementById("tuner-view");
+const tunerStatus = document.getElementById("tuner-status");
+const tunerNote = document.getElementById("tuner-note");
+const tunerNoteLine = tunerNote.parentElement;
+const tunerOctave = document.getElementById("tuner-octave");
+const tunerFrequency = document.getElementById("tuner-frequency");
+const tunerCents = document.getElementById("tuner-cents");
+const tunerNeedle = document.getElementById("tuner-needle");
+const tunerToggleBtn = document.getElementById("tuner-toggle-btn");
+const tunerMessage = document.getElementById("tuner-message");
 const boxBar = document.getElementById("box-bar");
 const boxButtons = document.getElementById("box-buttons");
 const fretboardSvg = document.getElementById("fretboard-svg");
@@ -27,10 +41,13 @@ const pianoSvg = document.getElementById("piano-svg");
 const chordPanel = document.getElementById("chord-panel");
 const chordDiagramSvg = document.getElementById("chord-diagram-svg");
 const pianoChordSvg = document.getElementById("piano-chord-svg");
-const chordDegreeBadge = document.getElementById("chord-degree-badge");
+const chordNameWordsDisplay = document.getElementById("chord-name-words-display");
 const chordNameDisplay = document.getElementById("chord-name-display");
 const chordFormulaDisplay = document.getElementById("chord-formula-display");
+const chordNotesLabel = document.getElementById("chord-notes-label");
 const chordNotesDisplay = document.getElementById("chord-notes-display");
+const chordViewNotesBtn = document.getElementById("chord-view-notes-btn");
+const chordViewIntervalsBtn = document.getElementById("chord-view-intervals-btn");
 const voicingStatus = document.getElementById("voicing-status");
 const voicingDots = document.getElementById("voicing-dots");
 const prevVoicingBtn = document.getElementById("prev-voicing-btn");
@@ -45,6 +62,17 @@ const {
   SCALES,
   CHORD_TYPES
 } = MusicTheory;
+
+let tunerStream = null;
+let tunerAudioContext = null;
+let tunerAnalyser = null;
+let tunerSource = null;
+let tunerSamples = null;
+let tunerAnimationFrame = null;
+let tunerRequestId = 0;
+let tunerLastFrame = 0;
+let tunerLastMidi = null;
+let tunerSmoothedCents = null;
 
 function getScaleNotes() {
   return MusicTheory.getScaleNotes(state.tonic, state.scaleKey);
@@ -83,6 +111,281 @@ function getNoteLabel(notePc, noteSpellings) {
     return INTERVAL_LABELS[diff];
   }
   return noteSpellings.get(notePc) || NOTES[notePc];
+}
+
+function getChordToneLabel(note, chordInfo) {
+  const noteIndex = chordInfo.notes.indexOf(note);
+  if (noteIndex < 0) return NOTES[note];
+  if (state.chordDisplayMode === "intervals") {
+    return chordInfo.intervalLabels[noteIndex];
+  }
+  return chordInfo.noteSpellings[noteIndex] || NOTES[note];
+}
+
+function setTunerStatus(label, stateName) {
+  tunerStatus.textContent = label;
+  tunerStatus.dataset.state = stateName;
+}
+
+function resetTunerReading() {
+  tunerNote.textContent = "—";
+  tunerNoteLine.classList.remove("has-note");
+  tunerOctave.textContent = "";
+  tunerFrequency.textContent = "— Hz";
+  tunerCents.textContent = "Toca una nota para comenzar";
+  tunerNeedle.style.left = "50%";
+  tunerNeedle.classList.remove("in-tune");
+  tunerLastMidi = null;
+  tunerSmoothedCents = null;
+}
+
+function releaseTunerResources() {
+  tunerRequestId++;
+
+  if (tunerAnimationFrame !== null) {
+    cancelAnimationFrame(tunerAnimationFrame);
+    tunerAnimationFrame = null;
+  }
+  if (tunerSource) {
+    tunerSource.disconnect();
+    tunerSource = null;
+  }
+  if (tunerStream) {
+    tunerStream.getTracks().forEach((track) => track.stop());
+    tunerStream = null;
+  }
+
+  const audioContext = tunerAudioContext;
+  tunerAudioContext = null;
+  tunerAnalyser = null;
+  tunerSamples = null;
+  if (audioContext && audioContext.state !== "closed") {
+    audioContext.close().catch((error) => {
+      console.error("No se pudo cerrar el contexto de audio del afinador.", error);
+    });
+  }
+}
+
+function stopTuner(message = "Micrófono apagado.") {
+  releaseTunerResources();
+  tunerToggleBtn.disabled = false;
+  tunerToggleBtn.textContent = "Iniciar afinador";
+  setTunerStatus("Micrófono apagado", "idle");
+  tunerMessage.textContent = message;
+  resetTunerReading();
+}
+
+function estimateFrequency(samples, sampleRate) {
+  const sampleCount = Math.floor(samples.length / 2);
+  const downsampled = new Float32Array(sampleCount);
+  let mean = 0;
+
+  for (let i = 0; i < sampleCount; i++) {
+    const sample = (samples[i * 2] + samples[i * 2 + 1]) / 2;
+    downsampled[i] = sample;
+    mean += sample;
+  }
+  mean /= sampleCount;
+
+  let energy = 0;
+  for (let i = 0; i < sampleCount; i++) {
+    downsampled[i] -= mean;
+    energy += downsampled[i] * downsampled[i];
+  }
+  if (Math.sqrt(energy / sampleCount) < 0.008) return null;
+
+  const effectiveSampleRate = sampleRate / 2;
+  const minPeriod = Math.max(2, Math.floor(effectiveSampleRate / 1200));
+  const maxPeriod = Math.min(
+    Math.floor(effectiveSampleRate / 40),
+    Math.floor(sampleCount / 2)
+  );
+  const comparisonLength = sampleCount - maxPeriod;
+  const differences = new Float32Array(maxPeriod + 1);
+  const normalizedDifferences = new Float32Array(maxPeriod + 1);
+
+  for (let period = 1; period <= maxPeriod; period++) {
+    let difference = 0;
+    for (let i = 0; i < comparisonLength; i++) {
+      const delta = downsampled[i] - downsampled[i + period];
+      difference += delta * delta;
+    }
+    differences[period] = difference;
+  }
+
+  let cumulativeDifference = 0;
+  for (let period = 1; period <= maxPeriod; period++) {
+    cumulativeDifference += differences[period];
+    normalizedDifferences[period] = cumulativeDifference
+      ? (differences[period] * period) / cumulativeDifference
+      : 1;
+  }
+
+  let bestPeriod = -1;
+  for (let period = minPeriod; period <= maxPeriod; period++) {
+    if (normalizedDifferences[period] < 0.18) {
+      while (
+        period < maxPeriod &&
+        normalizedDifferences[period + 1] < normalizedDifferences[period]
+      ) {
+        period++;
+      }
+      bestPeriod = period;
+      break;
+    }
+  }
+  if (bestPeriod === -1) return null;
+
+  const left = normalizedDifferences[bestPeriod - 1];
+  const center = normalizedDifferences[bestPeriod];
+  const right = normalizedDifferences[bestPeriod + 1];
+  const denominator = left - 2 * center + right;
+  const adjustment = denominator
+    ? Math.max(-1, Math.min(1, 0.5 * (left - right) / denominator))
+    : 0;
+  const period = bestPeriod + adjustment;
+  return effectiveSampleRate / period;
+}
+
+function updateTunerReading(frequency) {
+  const midiValue = 69 + 12 * Math.log2(frequency / 440);
+  const midiNote = Math.round(midiValue);
+  const targetFrequency = 440 * 2 ** ((midiNote - 69) / 12);
+  const measuredCents = 1200 * Math.log2(frequency / targetFrequency);
+
+  if (midiNote !== tunerLastMidi) {
+    tunerLastMidi = midiNote;
+    tunerSmoothedCents = measuredCents;
+  } else {
+    tunerSmoothedCents = tunerSmoothedCents * 0.7 + measuredCents * 0.3;
+  }
+
+  const cents = tunerSmoothedCents;
+  const noteIndex = ((midiNote % 12) + 12) % 12;
+  const octave = Math.floor(midiNote / 12) - 1;
+  const inTune = Math.abs(cents) <= 5;
+  const meterCents = Math.max(-50, Math.min(50, cents));
+
+  tunerNote.textContent = NOTES[noteIndex];
+  tunerNoteLine.classList.add("has-note");
+  tunerOctave.textContent = String(octave);
+  tunerFrequency.textContent = `${frequency.toFixed(1)} Hz`;
+  tunerCents.textContent = inTune
+    ? `Afinada · ${Math.round(cents)} cents`
+    : `${cents > 0 ? "+" : ""}${Math.round(cents)} cents · ${cents < 0 ? "grave" : "aguda"}`;
+  tunerNeedle.style.left = `${50 + meterCents}%`;
+  tunerNeedle.classList.toggle("in-tune", inTune);
+  setTunerStatus(inTune ? "Afinada" : "Escuchando", inTune ? "tuned" : "listening");
+}
+
+function updateTuner(timestamp) {
+  if (!tunerAnalyser || !tunerSamples) return;
+
+  if (timestamp - tunerLastFrame >= 80) {
+    tunerLastFrame = timestamp;
+    tunerAnalyser.getFloatTimeDomainData(tunerSamples);
+    const frequency = estimateFrequency(tunerSamples, tunerAudioContext.sampleRate);
+    if (frequency) {
+      updateTunerReading(frequency);
+    } else {
+      resetTunerReading();
+      setTunerStatus("Escuchando", "listening");
+      tunerCents.textContent = "Toca una cuerda cerca del micrófono";
+      tunerLastFrame = timestamp;
+    }
+  }
+
+  tunerAnimationFrame = requestAnimationFrame(updateTuner);
+}
+
+function tunerErrorMessage(error) {
+  if (error.name === "NotAllowedError" || error.name === "SecurityError") {
+    return "No hay permiso para usar el micrófono. Autorízalo en el navegador e inténtalo de nuevo.";
+  }
+  if (error.name === "NotFoundError") {
+    return "No se encontró un micrófono disponible en este dispositivo.";
+  }
+  if (error.name === "NotReadableError") {
+    return "El micrófono no está disponible; puede que otra aplicación lo esté usando.";
+  }
+  return `No se pudo iniciar el afinador: ${error.message || error.name}.`;
+}
+
+async function startTuner() {
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (
+    !window.isSecureContext ||
+    !navigator.mediaDevices ||
+    !navigator.mediaDevices.getUserMedia ||
+    !AudioContextConstructor
+  ) {
+    setTunerStatus("Micrófono no disponible", "error");
+    tunerMessage.textContent =
+      "Este navegador requiere HTTPS y acceso al micrófono. Abre la versión publicada en GitHub Pages.";
+    return;
+  }
+
+  const requestId = ++tunerRequestId;
+  tunerToggleBtn.disabled = true;
+  tunerToggleBtn.textContent = "Conectando…";
+  setTunerStatus("Solicitando micrófono", "listening");
+  tunerMessage.textContent = "Acepta el permiso del micrófono para comenzar.";
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (requestId !== tunerRequestId) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+
+    tunerStream = stream;
+    tunerAudioContext = new AudioContextConstructor();
+    tunerAnalyser = tunerAudioContext.createAnalyser();
+    tunerAnalyser.fftSize = 4096;
+    tunerSource = tunerAudioContext.createMediaStreamSource(tunerStream);
+    tunerSource.connect(tunerAnalyser);
+    tunerSamples = new Float32Array(tunerAnalyser.fftSize);
+    await tunerAudioContext.resume();
+
+    if (requestId !== tunerRequestId) return;
+
+    tunerToggleBtn.textContent = "Detener afinador";
+    tunerMessage.textContent = "El audio se procesa localmente y no se guarda.";
+    setTunerStatus("Escuchando", "listening");
+    tunerLastFrame = 0;
+    tunerAnimationFrame = requestAnimationFrame(updateTuner);
+  } catch (error) {
+    if (requestId !== tunerRequestId) return;
+    releaseTunerResources();
+    tunerToggleBtn.disabled = false;
+    tunerToggleBtn.textContent = "Iniciar afinador";
+    setTunerStatus("No se pudo iniciar", "error");
+    tunerMessage.textContent = tunerErrorMessage(error);
+  } finally {
+    if (requestId === tunerRequestId) {
+      tunerToggleBtn.disabled = false;
+    }
+  }
+}
+
+function setActiveView(view, focusTab = false) {
+  const showTuner = view === "tuner";
+  if (
+    !showTuner &&
+    (tunerStream || tunerAudioContext || tunerToggleBtn.disabled)
+  ) {
+    stopTuner("Afinador detenido al volver al explorador.");
+  }
+
+  explorerView.classList.toggle("hidden", showTuner);
+  tunerView.classList.toggle("hidden", !showTuner);
+  explorerTab.classList.toggle("active", !showTuner);
+  tunerTab.classList.toggle("active", showTuner);
+  explorerTab.setAttribute("aria-selected", String(!showTuner));
+  tunerTab.setAttribute("aria-selected", String(showTuner));
+  explorerTab.tabIndex = showTuner ? -1 : 0;
+  tunerTab.tabIndex = showTuner ? 0 : -1;
+  if (focusTab) (showTuner ? tunerTab : explorerTab).focus();
 }
 
 function renderBoxButtons() {
@@ -173,58 +476,56 @@ function renderScaleNotes() {
 
 function renderTables() {
   const scale = SCALES[state.scaleKey];
-  const notes = getScaleNotes();
   const spellings = MusicTheory.getScaleNoteSpellings(state.tonic, state.scaleKey);
+  harmonizationHead.innerHTML = "";
+  harmonizationRows.innerHTML = "";
 
-  triadsDegrees.innerHTML = "";
-  triadsChords.innerHTML = "";
-  seventhsDegrees.innerHTML = "";
-  seventhsChords.innerHTML = "";
+  const degreeRow = document.createElement("tr");
+  degreeRow.className = "degree-row";
+  const typeHeading = document.createElement("th");
+  typeHeading.scope = "col";
+  typeHeading.textContent = "Tipo";
+  degreeRow.appendChild(typeHeading);
 
-  scale.degrees.forEach((deg, idx) => {
-    const root = notes[idx];
+  scale.degrees.forEach((degree, idx) => {
+    const triadType = CHORD_TYPES[scale.triads[idx]];
+    const heading = document.createElement("th");
+    heading.scope = "col";
+    heading.textContent =
+      triadType.intervals[1] === 3 ? degree.toLowerCase() : degree;
+    degreeRow.appendChild(heading);
+  });
+  harmonizationHead.appendChild(degreeRow);
 
-    // Tríada
-    const thT = document.createElement("th");
-    thT.textContent = deg;
-    triadsDegrees.appendChild(thT);
+  [
+    { label: "Tríada", group: "triads", types: scale.triads },
+    { label: "Cuatríada", group: "sevenths", types: scale.sevenths }
+  ].forEach(({ label, group, types }) => {
+    const row = document.createElement("tr");
+    const typeCell = document.createElement("th");
+    typeCell.scope = "row";
+    typeCell.textContent = label;
+    row.appendChild(typeCell);
 
-    const tdT = document.createElement("td");
-    const btnT = document.createElement("button");
-    btnT.type = "button";
-    btnT.className = "chord-btn";
-    btnT.textContent = spellings[idx] + CHORD_TYPES[scale.triads[idx]].suffix;
-    if (
-      state.selectedChord &&
-      state.selectedChord.group === "triads" &&
-      state.selectedChord.degreeIndex === idx
-    ) {
-      btnT.classList.add("active");
-    }
-    btnT.addEventListener("click", () => selectChord("triads", idx));
-    tdT.appendChild(btnT);
-    triadsChords.appendChild(tdT);
-
-    // Cuatríada
-    const thS = document.createElement("th");
-    thS.textContent = deg;
-    seventhsDegrees.appendChild(thS);
-
-    const tdS = document.createElement("td");
-    const btnS = document.createElement("button");
-    btnS.type = "button";
-    btnS.className = "chord-btn";
-    btnS.textContent = spellings[idx] + CHORD_TYPES[scale.sevenths[idx]].suffix;
-    if (
-      state.selectedChord &&
-      state.selectedChord.group === "sevenths" &&
-      state.selectedChord.degreeIndex === idx
-    ) {
-      btnS.classList.add("active");
-    }
-    btnS.addEventListener("click", () => selectChord("sevenths", idx));
-    tdS.appendChild(btnS);
-    seventhsChords.appendChild(tdS);
+    types.forEach((typeKey, idx) => {
+      const type = CHORD_TYPES[typeKey];
+      const cell = document.createElement("td");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "chord-btn";
+      button.textContent = spellings[idx] + type.suffix;
+      if (
+        state.selectedChord &&
+        state.selectedChord.group === group &&
+        state.selectedChord.degreeIndex === idx
+      ) {
+        button.classList.add("active");
+      }
+      button.addEventListener("click", () => selectChord(group, idx));
+      cell.appendChild(button);
+      row.appendChild(cell);
+    });
+    harmonizationRows.appendChild(row);
   });
 }
 
@@ -526,7 +827,7 @@ function renderInstrumentBoard() {
   }
 }
 
-function renderGuitarChordDiagram(voicing, root, chordNotes, chordSpellings) {
+function renderGuitarChordDiagram(voicing, chordInfo) {
   chordDiagramSvg.innerHTML = "";
   if (!voicing) return;
 
@@ -625,11 +926,22 @@ function renderGuitarChordDiagram(voicing, root, chordNotes, chordSpellings) {
           "stroke-width": 2
         })
       );
+      const openNote = (STRING_TUNING[s] + f) % 12;
+      const noteLabel = svgEl("text", {
+        x,
+        y: startY - 25,
+        "text-anchor": "middle",
+        fill: "#334155",
+        "font-size": 9,
+        "font-weight": 700
+      });
+      noteLabel.textContent = getChordToneLabel(openNote, chordInfo);
+      chordDiagramSvg.appendChild(noteLabel);
     } else {
       const row = f - baseFret + 1;
       const cy = startY + (row - 0.5) * fretGap;
       const note = (STRING_TUNING[s] + f) % 12;
-      const isRoot = note === root;
+      const isRoot = note === chordInfo.root;
       chordDiagramSvg.appendChild(
         svgEl("circle", {
           cx: x,
@@ -646,7 +958,7 @@ function renderGuitarChordDiagram(voicing, root, chordNotes, chordSpellings) {
         "font-size": 9.5,
         "font-weight": 700
       });
-      nt.textContent = chordSpellings[chordNotes.indexOf(note)] || NOTES[note];
+      nt.textContent = getChordToneLabel(note, chordInfo);
       chordDiagramSvg.appendChild(nt);
     }
   }
@@ -719,15 +1031,23 @@ function updateChordPanel() {
   }
   chordPanel.classList.remove("hidden");
 
-  chordDegreeBadge.textContent = `Grado ${info.degree} · ${info.groupLabel}`;
+  chordNameWordsDisplay.textContent = info.nameInWords;
   chordNameDisplay.textContent = info.name;
   chordFormulaDisplay.textContent = info.formula;
+  const showIntervals = state.chordDisplayMode === "intervals";
+  chordNotesLabel.textContent = showIntervals ? "Intervalos:" : "Notas:";
+  chordViewNotesBtn.classList.toggle("active", !showIntervals);
+  chordViewNotesBtn.setAttribute("aria-pressed", String(!showIntervals));
+  chordViewIntervalsBtn.classList.toggle("active", showIntervals);
+  chordViewIntervalsBtn.setAttribute("aria-pressed", String(showIntervals));
 
   chordNotesDisplay.innerHTML = "";
   info.notes.forEach((n, i) => {
     const span = document.createElement("span");
     span.className = "mini-note" + (i === 0 ? " root" : "");
-    span.textContent = MusicTheory.formatNoteName(info.noteSpellings[i], n);
+    span.textContent = showIntervals
+      ? info.intervalLabels[i]
+      : MusicTheory.formatNoteName(info.noteSpellings[i], n);
     chordNotesDisplay.appendChild(span);
   });
 
@@ -762,7 +1082,7 @@ function updateChordPanel() {
   } else {
     pianoChordSvg.classList.add("hidden");
     chordDiagramSvg.classList.remove("hidden");
-    renderGuitarChordDiagram(cur, info.root, info.notes, info.noteSpellings);
+    renderGuitarChordDiagram(cur, info);
   }
 }
 
@@ -775,6 +1095,42 @@ function refreshAll() {
 }
 
 // Eventos
+explorerTab.addEventListener("click", () => setActiveView("explorer"));
+tunerTab.addEventListener("click", () => setActiveView("tuner"));
+
+[explorerTab, tunerTab].forEach((tab, index, tabs) => {
+  tab.addEventListener("keydown", (event) => {
+    let nextIndex = index;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+    if (event.key === "ArrowLeft") nextIndex = (index + tabs.length - 1) % tabs.length;
+    if (event.key === "Home") nextIndex = 0;
+    if (event.key === "End") nextIndex = tabs.length - 1;
+    if (nextIndex === index) return;
+
+    event.preventDefault();
+    setActiveView(nextIndex === 0 ? "explorer" : "tuner", true);
+  });
+});
+
+tunerToggleBtn.addEventListener("click", () => {
+  if (tunerStream || tunerAudioContext) {
+    stopTuner();
+  } else {
+    startTuner();
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (
+    document.hidden &&
+    (tunerStream || tunerAudioContext || tunerToggleBtn.disabled)
+  ) {
+    stopTuner("Afinador detenido al salir de esta pestaña.");
+  }
+});
+
+window.addEventListener("pagehide", releaseTunerResources);
+
 viewNotesBtn.addEventListener("click", () => {
   state.displayMode = "notes";
   viewNotesBtn.classList.add("active");
@@ -787,6 +1143,22 @@ viewIntervalsBtn.addEventListener("click", () => {
   viewIntervalsBtn.classList.add("active");
   viewNotesBtn.classList.remove("active");
   renderInstrumentBoard();
+});
+
+intervalInfoToggle.addEventListener("click", () => {
+  const expanded = intervalInfoToggle.getAttribute("aria-expanded") === "true";
+  intervalInfoToggle.setAttribute("aria-expanded", String(!expanded));
+  intervalInfoPanel.classList.toggle("hidden", expanded);
+});
+
+chordViewNotesBtn.addEventListener("click", () => {
+  state.chordDisplayMode = "notes";
+  updateChordPanel();
+});
+
+chordViewIntervalsBtn.addEventListener("click", () => {
+  state.chordDisplayMode = "intervals";
+  updateChordPanel();
 });
 
 instrumentSelect.addEventListener("change", (e) => {

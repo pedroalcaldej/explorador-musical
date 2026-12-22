@@ -8,6 +8,34 @@
 </head>
 <body>
   <div class="container">
+    <nav class="app-tabs" role="tablist" aria-label="Secciones de la aplicación">
+      <button
+        type="button"
+        class="app-tab active"
+        id="explorer-tab"
+        role="tab"
+        aria-selected="true"
+        aria-controls="explorer-view"
+        tabindex="0"
+      >Explorador</button>
+      <button
+        type="button"
+        class="app-tab"
+        id="tuner-tab"
+        role="tab"
+        aria-selected="false"
+        aria-controls="tuner-view"
+        tabindex="-1"
+      >Afinador</button>
+    </nav>
+
+    <div
+      class="app-view"
+      id="explorer-view"
+      role="tabpanel"
+      aria-labelledby="explorer-tab"
+      tabindex="0"
+    >
     <!-- Barra superior de selectores -->
     <section class="card">
       <div class="top-bar">
@@ -45,32 +73,82 @@
     </section>
 
     <!-- Tablas de armonización -->
-    <section class="tables-grid">
-      <div class="table-wrap">
-        <table class="harm-table">
-          <thead>
-            <tr class="title-row">
-              <th colspan="7">Armonización tríadas</th>
-            </tr>
-            <tr class="degree-row" id="triads-degrees"></tr>
-          </thead>
-          <tbody>
-            <tr id="triads-chords"></tr>
-          </tbody>
-        </table>
+    <section class="card harmonization-section" aria-labelledby="harmonization-title">
+      <div class="harmonization-heading">
+        <h2 id="harmonization-title">Armonización de acordes</h2>
+        <button
+          type="button"
+          class="info-toggle"
+          id="interval-info-toggle"
+          aria-label="Mostrar información sobre símbolos e intervalos"
+          aria-expanded="false"
+          aria-controls="interval-info-panel"
+        >i</button>
+      </div>
+
+      <div
+        class="harmonization-info hidden"
+        id="interval-info-panel"
+        role="region"
+        aria-labelledby="interval-info-title"
+      >
+        <div>
+          <h3 id="interval-info-title">Símbolos de acordes</h3>
+          <ul class="chord-symbol-legend">
+            <li><strong>Sin sufijo</strong>: tríada mayor (1–3–5).</li>
+            <li><strong>-</strong>: tríada menor (1–b3–5).</li>
+            <li><strong>°</strong>: tríada disminuida (1–b3–b5).</li>
+            <li><strong>°7</strong>: disminuido con séptima disminuida (1–b3–b5–7°).</li>
+            <li><strong>ø7</strong>: semidisminuido (1–b3–b5–b7).</li>
+            <li><strong>+</strong>: quinta aumentada (1–3–#5).</li>
+            <li><strong>7</strong>: dominante con séptima menor (1–3–5–b7).</li>
+            <li><strong>Δ</strong>: séptima mayor (1–3–5–7).</li>
+            <li><strong>-7</strong>: menor con séptima menor (1–b3–5–b7).</li>
+            <li><strong>-Δ</strong>: menor con séptima mayor (1–b3–5–7).</li>
+            <li><strong>9, 11 y 13</strong>: extensiones que pueden añadirse a una cuatríada.</li>
+            <li><strong>b</strong> baja un semitono; <strong>#</strong> sube un semitono.</li>
+          </ul>
+        </div>
+
+        <div>
+          <h3>Intervalos desde la tónica</h3>
+          <p class="interval-scroll-note">Desliza horizontalmente para ver la tabla completa.</p>
+          <div class="interval-table-wrap">
+            <table class="interval-reference">
+              <thead>
+                <tr>
+                  <th scope="col">Nombre</th>
+                  <th scope="col">Tipo</th>
+                  <th scope="col">Distancia desde la tónica</th>
+                  <th scope="col">Representación</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Unísono</th><td>Justo</td><td>0 tonos</td><td>1</td></tr>
+                <tr><th scope="rowgroup" rowspan="2">Segunda</th><td>Menor</td><td>Medio tono</td><td>b2</td></tr>
+                <tr><td>Mayor</td><td>1 tono</td><td>2</td></tr>
+                <tr><th scope="rowgroup" rowspan="2">Tercera</th><td>Menor</td><td>1 tono y medio</td><td>b3</td></tr>
+                <tr><td>Mayor</td><td>2 tonos</td><td>3</td></tr>
+                <tr><th scope="rowgroup" rowspan="2">Cuarta</th><td>Justa</td><td>2 tonos y medio</td><td>4</td></tr>
+                <tr><td>Aumentada</td><td>3 tonos</td><td>#4</td></tr>
+                <tr><th scope="rowgroup" rowspan="3">Quinta</th><td>Disminuida</td><td>3 tonos</td><td>b5</td></tr>
+                <tr><td>Justa</td><td>3 tonos y medio</td><td>5</td></tr>
+                <tr><td>Aumentada</td><td>4 tonos</td><td>#5</td></tr>
+                <tr><th scope="rowgroup" rowspan="2">Sexta</th><td>Menor</td><td>4 tonos</td><td>b6</td></tr>
+                <tr><td>Mayor</td><td>4 tonos y medio</td><td>6</td></tr>
+                <tr><th scope="rowgroup" rowspan="3">Séptima</th><td>Disminuida</td><td>4 tonos y medio</td><td>7°</td></tr>
+                <tr><td>Menor</td><td>5 tonos</td><td>b7</td></tr>
+                <tr><td>Mayor</td><td>5 tonos y medio</td><td>7</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <div class="table-wrap">
-        <table class="harm-table">
-          <thead>
-            <tr class="title-row">
-              <th colspan="7">Armonización cuatríadas</th>
-            </tr>
-            <tr class="degree-row" id="sevenths-degrees"></tr>
-          </thead>
-          <tbody>
-            <tr id="sevenths-chords"></tr>
-          </tbody>
+        <table class="harm-table" id="harmonization-table">
+          <thead id="harmonization-head"></thead>
+          <tbody id="harmonization-rows"></tbody>
         </table>
       </div>
     </section>
@@ -113,14 +191,22 @@
         </div>
 
         <div class="chord-info">
-          <span class="degree-badge" id="chord-degree-badge">Grado I · Tríada</span>
+          <div class="chord-name-words" id="chord-name-words-display">La menor</div>
           <div class="chord-name" id="chord-name-display">A-</div>
 
           <div class="chord-meta">
             <span>Fórmula: <strong id="chord-formula-display">1 - b3 - 5</strong></span>
-            <span>Notas:
+            <span><span id="chord-notes-label">Notas:</span>
               <span class="chord-notes-row" id="chord-notes-display"></span>
             </span>
+          </div>
+
+          <div class="chord-display-controls">
+            <span>Mostrar:</span>
+            <div class="segmented" role="group" aria-label="Mostrar notas o intervalos del acorde">
+              <button type="button" class="seg-btn active" id="chord-view-notes-btn" aria-pressed="true">Notas</button>
+              <button type="button" class="seg-btn" id="chord-view-intervals-btn" aria-pressed="false">Intervalos</button>
+            </div>
           </div>
 
           <div class="voicing-nav">
@@ -132,6 +218,59 @@
             </div>
           </div>
         </div>
+      </div>
+    </section>
+    </div>
+
+    <section
+      class="card tuner-panel hidden"
+      id="tuner-view"
+      role="tabpanel"
+      aria-labelledby="tuner-tab"
+      tabindex="0"
+    >
+      <div class="tuner-heading">
+        <div>
+          <h2>Afinador cromático</h2>
+          <p>Afina cualquier nota usando el micrófono de tu dispositivo.</p>
+        </div>
+        <span class="tuner-status" id="tuner-status" data-state="idle" aria-live="polite">
+          Micrófono apagado
+        </span>
+      </div>
+
+      <div class="tuner-readout">
+        <div class="tuner-note-line">
+          <span id="tuner-note">—</span>
+          <span class="tuner-octave" id="tuner-octave"></span>
+        </div>
+        <p class="tuner-frequency" id="tuner-frequency">— Hz</p>
+        <p class="tuner-cents" id="tuner-cents">Toca una nota para comenzar</p>
+      </div>
+
+      <div class="tuner-meter" role="img" aria-label="Medidor de afinación en cents">
+        <div class="tuner-meter-labels" aria-hidden="true">
+          <span>−50</span>
+          <span>−25</span>
+          <span>0</span>
+          <span>+25</span>
+          <span>+50 cents</span>
+        </div>
+        <div class="tuner-meter-track" aria-hidden="true">
+          <span class="tuner-tick" style="left: 25%"></span>
+          <span class="tuner-tick center"></span>
+          <span class="tuner-tick" style="left: 75%"></span>
+          <span class="tuner-needle" id="tuner-needle"></span>
+        </div>
+      </div>
+
+      <div class="tuner-actions">
+        <button type="button" class="tuner-toggle" id="tuner-toggle-btn">
+          Iniciar afinador
+        </button>
+        <p class="tuner-message" id="tuner-message" role="status" aria-live="polite">
+          El audio se procesa en este dispositivo y no se guarda.
+        </p>
       </div>
     </section>
   </div>

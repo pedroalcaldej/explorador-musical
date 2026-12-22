@@ -6,9 +6,17 @@ Aplicación web para consultar escalas musicales, su armonización y digitacione
 
 - Explora escalas mayores, menores naturales, armónicas y melódicas en las 12 tonalidades.
 - Consulta las notas y los intervalos de cada escala.
-- Revisa sus tríadas y cuatríadas armonizadas.
+- Consulta las tríadas y cuatríadas, con los grados dispuestos en columnas.
+- En la tabla, los grados de acordes menores y disminuidos se muestran en minúscula.
+- Usa °, ø, + y Δ para acordes disminuidos, semidisminuidos, con quinta aumentada y con séptima mayor.
+- Consulta la guía de símbolos, fórmulas de acordes e intervalos desde el botón de información de la tabla.
+- El visor muestra el nombre del acorde en palabras junto con su símbolo.
 - Visualiza patrones de guitarra e inversiones de acordes para guitarra y piano.
+- Consulta las notas de cada digitación, incluidas las cuerdas al aire, y alterna entre notas e intervalos.
+- Usa el afinador cromático desde el micrófono del dispositivo.
 
 ## Uso
 
 Abre `explorador_de_escalas_y_armonizaci_n.html` en un navegador. No requiere instalación ni dependencias externas.
+
+El afinador requiere permiso para usar el micrófono y una conexión segura (HTTPS), como GitHub Pages.
