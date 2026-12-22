@@ -1,6 +1,7 @@
 const state = {
   instrument: "guitar",
   tonic: 9, // A por defecto
+  tonicSpelling: "A",
   scaleKey: "harmonic_minor",
   displayMode: "notes",
   chordDisplayMode: "notes",
@@ -59,6 +60,7 @@ const {
   STRING_NAMES,
   DIST_LABEL,
   INTERVAL_LABELS,
+  TONIC_OPTIONS,
   SCALES,
   CHORD_TYPES
 } = MusicTheory;
@@ -83,7 +85,12 @@ function getScaleBoxes() {
 }
 
 function getSelectedChordInfo() {
-  return MusicTheory.getChordInfo(state.tonic, state.scaleKey, state.selectedChord);
+  return MusicTheory.getChordInfo(
+    state.tonic,
+    state.scaleKey,
+    state.selectedChord,
+    state.tonicSpelling
+  );
 }
 
 function svgEl(tag, attrs = {}) {
@@ -96,11 +103,11 @@ function svgEl(tag, attrs = {}) {
 
 function initTonicSelect() {
   tonicSelect.innerHTML = "";
-  NOTES.forEach((n, i) => {
+  TONIC_OPTIONS.forEach(({ spelling }) => {
     const opt = document.createElement("option");
-    opt.value = i;
-    opt.textContent = n;
-    if (i === state.tonic) opt.selected = true;
+    opt.value = spelling;
+    opt.textContent = spelling;
+    if (spelling === state.tonicSpelling) opt.selected = true;
     tonicSelect.appendChild(opt);
   });
 }
@@ -446,7 +453,11 @@ function selectChord(group, degreeIndex) {
 function renderScaleNotes() {
   const scale = SCALES[state.scaleKey];
   const notes = getScaleNotes();
-  const spellings = MusicTheory.getScaleNoteSpellings(state.tonic, state.scaleKey);
+  const spellings = MusicTheory.getScaleNoteSpellings(
+    state.tonic,
+    state.scaleKey,
+    state.tonicSpelling
+  );
   scaleNotesStrip.innerHTML = "";
 
   const lbl = document.createElement("span");
@@ -476,7 +487,11 @@ function renderScaleNotes() {
 
 function renderTables() {
   const scale = SCALES[state.scaleKey];
-  const spellings = MusicTheory.getScaleNoteSpellings(state.tonic, state.scaleKey);
+  const spellings = MusicTheory.getScaleNoteSpellings(
+    state.tonic,
+    state.scaleKey,
+    state.tonicSpelling
+  );
   harmonizationHead.innerHTML = "";
   harmonizationRows.innerHTML = "";
 
@@ -489,10 +504,11 @@ function renderTables() {
 
   scale.degrees.forEach((degree, idx) => {
     const triadType = CHORD_TYPES[scale.triads[idx]];
+    const isDiminished = scale.triads[idx] === "dim";
     const heading = document.createElement("th");
     heading.scope = "col";
-    heading.textContent =
-      triadType.intervals[1] === 3 ? degree.toLowerCase() : degree;
+    const degreeName = triadType.intervals[1] === 3 ? degree.toLowerCase() : degree;
+    heading.textContent = `${degreeName}${isDiminished ? "°" : ""}`;
     degreeRow.appendChild(heading);
   });
   harmonizationHead.appendChild(degreeRow);
@@ -533,7 +549,11 @@ function renderFretboard() {
   const scale = SCALES[state.scaleKey];
   const scaleNotePitches = getScaleNotes();
   const scaleNotes = new Set(scaleNotePitches);
-  const scaleSpellings = MusicTheory.getScaleNoteSpellings(state.tonic, state.scaleKey);
+  const scaleSpellings = MusicTheory.getScaleNoteSpellings(
+    state.tonic,
+    state.scaleKey,
+    state.tonicSpelling
+  );
   const noteSpellings = new Map(
     scaleNotePitches.map((note, index) => [note, scaleSpellings[index]])
   );
@@ -542,7 +562,9 @@ function renderFretboard() {
   const boxes = getScaleBoxes();
   const activeBox = state.selectedBox !== null ? boxes[state.selectedBox] : null;
 
-  boardTitle.textContent = `Mástil de guitarra — Escala ${scale.name} en ${NOTES[state.tonic]}`;
+  boardTitle.textContent =
+    `Mástil de guitarra — Escala ${scale.name} en ` +
+    state.tonicSpelling;
   fretboardSvg.innerHTML = "";
 
   const startX = 48;
@@ -704,14 +726,20 @@ function renderPiano() {
   const scale = SCALES[state.scaleKey];
   const scaleNotePitches = getScaleNotes();
   const scaleNotes = new Set(scaleNotePitches);
-  const scaleSpellings = MusicTheory.getScaleNoteSpellings(state.tonic, state.scaleKey);
+  const scaleSpellings = MusicTheory.getScaleNoteSpellings(
+    state.tonic,
+    state.scaleKey,
+    state.tonicSpelling
+  );
   const noteSpellings = new Map(
     scaleNotePitches.map((note, index) => [note, scaleSpellings[index]])
   );
   const chordInfo = getSelectedChordInfo();
   const chordNotes = new Set(chordInfo ? chordInfo.notes : []);
 
-  boardTitle.textContent = `Teclado de piano — Escala ${scale.name} en ${NOTES[state.tonic]}`;
+  boardTitle.textContent =
+    `Teclado de piano — Escala ${scale.name} en ` +
+    state.tonicSpelling;
   pianoSvg.innerHTML = "";
 
   const whitePCs = [0, 2, 4, 5, 7, 9, 11];
@@ -1169,7 +1197,12 @@ instrumentSelect.addEventListener("change", (e) => {
 });
 
 tonicSelect.addEventListener("change", (e) => {
-  state.tonic = Number(e.target.value);
+  const selectedTonic = TONIC_OPTIONS.find(({ spelling }) => spelling === e.target.value);
+  if (!selectedTonic) {
+    throw new Error(`Tónica no compatible: ${e.target.value}`);
+  }
+  state.tonic = selectedTonic.pitchClass;
+  state.tonicSpelling = selectedTonic.spelling;
   state.selectedBox = null;
   refreshAll();
 });

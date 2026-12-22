@@ -1,5 +1,25 @@
 (function (root) {
 const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const FLAT_NOTES = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+const TONIC_OPTIONS = [
+  { pitchClass: 0, spelling: "C" },
+  { pitchClass: 1, spelling: "C#" },
+  { pitchClass: 1, spelling: "Db" },
+  { pitchClass: 2, spelling: "D" },
+  { pitchClass: 3, spelling: "D#" },
+  { pitchClass: 3, spelling: "Eb" },
+  { pitchClass: 4, spelling: "E" },
+  { pitchClass: 5, spelling: "F" },
+  { pitchClass: 6, spelling: "F#" },
+  { pitchClass: 6, spelling: "Gb" },
+  { pitchClass: 7, spelling: "G" },
+  { pitchClass: 8, spelling: "G#" },
+  { pitchClass: 8, spelling: "Ab" },
+  { pitchClass: 9, spelling: "A" },
+  { pitchClass: 10, spelling: "A#" },
+  { pitchClass: 10, spelling: "Bb" },
+  { pitchClass: 11, spelling: "B" }
+];
 const LETTERS = ["C", "D", "E", "F", "G", "A", "B"];
 const NATURAL_PITCH_CLASSES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const CHORD_DEGREE_STEPS = [0, 2, 4, 6];
@@ -112,6 +132,10 @@ function getScaleNotes(tonic, scaleKey) {
   return scale.intervals.map((iv) => (tonic + iv) % 12);
 }
 
+function getTonicSpelling(tonic, spelling = "sharps") {
+  return (spelling === "flats" ? FLAT_NOTES : NOTES)[tonic];
+}
+
 function spellPitchClass(pitchClass, letterIndex) {
   const letter = LETTERS[letterIndex % LETTERS.length];
   const difference = (pitchClass - NATURAL_PITCH_CLASSES[letter] + 12) % 12;
@@ -122,9 +146,9 @@ function spellPitchClass(pitchClass, letterIndex) {
   return letter + accidental;
 }
 
-function getScaleNoteSpellings(tonic, scaleKey) {
+function getScaleNoteSpellings(tonic, scaleKey, tonicSpelling = getTonicSpelling(tonic)) {
   const scale = SCALES[scaleKey];
-  const rootLetterIndex = LETTERS.indexOf(NOTES[tonic][0]);
+  const rootLetterIndex = LETTERS.indexOf(tonicSpelling[0]);
   return scale.intervals.map((interval, index) =>
     spellPitchClass((tonic + interval) % 12, rootLetterIndex + index)
   );
@@ -208,11 +232,11 @@ function getScaleBoxes(tonic, scaleKey) {
 }
 
 
-function getChordInfo(tonic, scaleKey, selectedChord) {
+function getChordInfo(tonic, scaleKey, selectedChord, tonicSpelling = getTonicSpelling(tonic)) {
   if (!selectedChord) return null;
   const scale = SCALES[scaleKey];
   const scaleNotes = getScaleNotes(tonic, scaleKey);
-  const scaleSpellings = getScaleNoteSpellings(tonic, scaleKey);
+  const scaleSpellings = getScaleNoteSpellings(tonic, scaleKey, tonicSpelling);
   const idx = selectedChord.degreeIndex;
   const root = scaleNotes[idx];
   const rootName = scaleSpellings[idx];
@@ -266,14 +290,19 @@ function getJazzSeventhSuffix(suffix) {
   }[suffix] || suffix;
 }
 
-function getDiatonicExtensionChords(tonic, scaleKey, extension) {
+function getDiatonicExtensionChords(
+  tonic,
+  scaleKey,
+  extension,
+  tonicSpelling = getTonicSpelling(tonic)
+) {
   const extensionIndex = { 9: 4, 11: 5, 13: 6 }[extension];
   if (extensionIndex === undefined) {
     throw new Error(`Extensión de acorde no compatible: ${extension}`);
   }
 
   const scale = SCALES[scaleKey];
-  const spellings = getScaleNoteSpellings(tonic, scaleKey);
+  const spellings = getScaleNoteSpellings(tonic, scaleKey, tonicSpelling);
   const extensionNumbers = [9, 11, 13];
   const naturalExtensionIntervals = [14, 17, 21];
 
@@ -431,9 +460,11 @@ root.MusicTheory = Object.freeze({
   STRING_NAMES,
   DIST_LABEL,
   INTERVAL_LABELS,
+  TONIC_OPTIONS,
   SCALES,
   CHORD_TYPES,
   getScaleNotes,
+  getTonicSpelling,
   getScaleNoteSpellings,
   formatNoteName,
   getScaleBoxes,

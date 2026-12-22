@@ -5,9 +5,10 @@ Aplicación web para consultar escalas musicales, su armonización y digitacione
 ## Funciones
 
 - Explora escalas mayores, menores naturales, armónicas y melódicas en las 12 tonalidades.
+- Elige la grafía de la tónica, como Do♯ o Re♭, directamente en su selector.
 - Consulta las notas y los intervalos de cada escala.
 - Consulta las tríadas y cuatríadas, con los grados dispuestos en columnas.
-- En la tabla, los grados de acordes menores y disminuidos se muestran en minúscula.
+- En la tabla, los grados menores se muestran en minúscula y los disminuidos llevan ° (por ejemplo, vii°).
 - Usa °, ø, + y Δ para acordes disminuidos, semidisminuidos, con quinta aumentada y con séptima mayor.
 - Consulta la guía de símbolos, fórmulas de acordes e intervalos desde el botón de información de la tabla.
 - El visor muestra el nombre del acorde en palabras junto con su símbolo.
